@@ -1,54 +1,64 @@
 from datetime import date
 from io import BytesIO
 
-import pandas as pd
+from openpyxl import load_workbook
 
 from logbook.excel import entries_to_excel, parse_excel
-from logbook.models import LogbookEntry
+from logbook.models import FlightEntry
 
 
-def test_parses_valid_excel_rows() -> None:
-    frame = pd.DataFrame(
-        [
-            {
-                "Date": "2026-08-24",
-                "Title": "Test import",
-                "Description": "Imported from workbook.",
-                "Category": "Testing",
-                "Status": "Completed",
-                "Hours": 1.5,
-            }
-        ]
-    )
-    workbook = BytesIO()
-    frame.to_excel(workbook, index=False)
-    workbook.seek(0)
-
-    entries, errors = parse_excel(workbook)
-
-    assert errors == []
-    assert entries[0].title == "Test import"
-    assert entries[0].entry_date == date(2026, 8, 24)
-
-
-def test_exports_entries_to_excel() -> None:
-    entry = LogbookEntry(
+def make_entry(flight_type: str = "night_copilot") -> FlightEntry:
+    return FlightEntry(
         id=1,
-        entry_date=date(2026, 8, 24),
-        title="Export entry",
-        category="Documentation",
-        description="Documented the application.",
-        activities="Wrote the guide.",
-        observations="Ready to share.",
-        status="Completed",
-        hours=1,
-        tags="docs",
+        flight_date=date(2026, 8, 24),
+        aircraft_type="Chetak",
+        tail_number="IN-101",
+        pilot="Pilot One",
+        copilot="Pilot Two",
+        sortie_remarks="Night training",
+        duration_minutes=90,
+        flight_type=flight_type,
         created_at="2026-08-24 20:00:00",
         updated_at="2026-08-24 20:00:00",
     )
 
-    workbook = entries_to_excel([entry])
-    exported = pd.read_excel(BytesIO(workbook))
 
-    assert list(exported["Title"]) == ["Export entry"]
-    assert list(exported["Status"]) == ["Completed"]
+def test_exports_grouped_workbook_layout() -> None:
+    workbook_bytes = entries_to_excel([make_entry()])
+    workbook = load_workbook(BytesIO(workbook_bytes), data_only=False)
+    report = workbook["Sheet1"]
+
+    assert report["A1"].value == "YEAR"
+    assert report["I1"].value == "HELICOPTERS"
+    assert report["L2"].value == "NIGHT"
+    assert report["N3"].value == "CO-PILOT"
+    assert report["D4"].value == "Chetak"
+    assert report["N4"].value == 90 / 1440
+    assert report["N4"].number_format == "[h]:mm"
+    assert workbook["Sheet2"]["A10"].value == "HRS FLOWN"
+
+
+def test_imports_grouped_workbook_layout() -> None:
+    workbook_bytes = entries_to_excel([make_entry("if_actual")])
+    entries, errors = parse_excel(BytesIO(workbook_bytes))
+
+    assert errors == []
+    assert len(entries) == 1
+    assert entries[0].flight_date == date(2026, 8, 24)
+    assert entries[0].flight_type == "if_actual"
+    assert entries[0].duration_minutes == 90
+
+
+def test_imports_multiple_categories_from_one_report_row() -> None:
+    workbook_bytes = entries_to_excel([make_entry()])
+    workbook = load_workbook(BytesIO(workbook_bytes))
+    report = workbook["Sheet1"]
+    report["O4"] = 30 / 1440
+    report["O4"].number_format = "[h]:mm"
+    buffer = BytesIO()
+    workbook.save(buffer)
+
+    entries, errors = parse_excel(BytesIO(buffer.getvalue()))
+
+    assert errors == []
+    assert {entry.flight_type for entry in entries} == {"night_copilot", "nvg"}

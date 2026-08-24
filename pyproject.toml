@@ -1,7 +1,7 @@
 [project]
 name = "streamlit-logbook"
 version = "0.1.0"
-description = "Streamlit logbook application backed by SQLite"
+description = "Streamlit flight logbook modeled on LOGBOOK NEW.xlsx"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

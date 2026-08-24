@@ -3,20 +3,19 @@ from datetime import date
 import pytest
 
 from logbook.database import Database
-from logbook.models import EntryInput
+from logbook.models import FlightInput
 
 
-def make_entry(title: str = "Initial entry") -> EntryInput:
-    return EntryInput(
-        entry_date=date(2026, 8, 24),
-        title=title,
-        category="Development",
-        description="Built the database layer.",
-        activities="Created and tested CRUD operations.",
-        observations="All tests passed.",
-        status="In Progress",
-        hours=2.5,
-        tags="python, sqlite",
+def make_flight(aircraft: str = "Chetak") -> FlightInput:
+    return FlightInput(
+        flight_date=date(2026, 8, 24),
+        aircraft_type=aircraft,
+        tail_number="IN-101",
+        pilot="Pilot One",
+        copilot="Pilot Two",
+        sortie_remarks="Training sortie",
+        duration_minutes=95,
+        flight_type="day_pilot",
     )
 
 
@@ -24,41 +23,43 @@ def test_crud_and_metrics(tmp_path) -> None:
     database = Database(tmp_path / "test.db")
     database.initialize()
 
-    entry_id = database.create_entry(make_entry())
+    entry_id = database.create_entry(make_flight())
     stored = database.get_entry(entry_id)
 
     assert stored is not None
-    assert stored.title == "Initial entry"
-    assert database.metrics() == {
-        "total": 1,
-        "completed": 0,
-        "active": 1,
-        "hours": 2.5,
-    }
+    assert stored.aircraft_type == "Chetak"
+    assert stored.duration_label == "01:35"
+    assert stored.flight_type_label == "Day – Pilot"
+    assert database.metrics()["minutes"] == 95
 
-    database.update_entry(entry_id, make_entry("Updated entry"))
-    assert database.get_entry(entry_id).title == "Updated entry"
+    database.update_entry(entry_id, make_flight("Dhruv"))
+    assert database.get_entry(entry_id).aircraft_type == "Dhruv"
 
     database.delete_entry(entry_id)
     assert database.get_entry(entry_id) is None
 
 
-def test_filters_entries(tmp_path) -> None:
+def test_searches_and_filters_flights(tmp_path) -> None:
     database = Database(tmp_path / "test.db")
     database.initialize()
-    database.create_entry(make_entry("SQLite implementation"))
+    database.create_entry(make_flight())
 
-    assert len(database.list_entries(search="sqlite")) == 1
-    assert len(database.list_entries(status="Completed")) == 0
-    assert len(database.list_entries(category="Development")) == 1
+    assert len(database.list_entries(search="IN-101")) == 1
+    assert len(database.list_entries(flight_type="night_pilot")) == 0
+    assert len(database.list_entries(aircraft_type="Chet")) == 1
 
 
-def test_validation_rejects_invalid_entry(tmp_path) -> None:
+def test_validation_rejects_zero_duration(tmp_path) -> None:
     database = Database(tmp_path / "test.db")
     database.initialize()
-    invalid = make_entry("")
+    invalid = FlightInput(
+        **{
+            **make_flight().__dict__,
+            "duration_minutes": 0,
+        }
+    )
 
-    with pytest.raises(ValueError, match="Title is required"):
+    with pytest.raises(ValueError, match="greater than zero"):
         database.create_entry(invalid)
 
 
@@ -67,8 +68,8 @@ def test_empty_database_metrics_start_at_zero(tmp_path) -> None:
     database.initialize()
 
     assert database.metrics() == {
-        "total": 0,
-        "completed": 0,
-        "active": 0,
-        "hours": 0,
+        "sorties": 0,
+        "minutes": 0,
+        "month_minutes": 0,
+        "night_minutes": 0,
     }

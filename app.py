@@ -6,12 +6,12 @@ import streamlit as st
 
 from logbook.database import Database
 from logbook.excel import entries_to_excel, parse_excel
-from logbook.models import CATEGORIES, STATUSES, EntryInput, LogbookEntry
+from logbook.models import FLIGHT_TYPES, FlightEntry, FlightInput
 
 
 st.set_page_config(
-    page_title="Project Logbook",
-    page_icon="📘",
+    page_title="Flight Logbook",
+    page_icon="✈️",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -19,84 +19,68 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    [data-testid="stAppViewContainer"] {
-        background: #f7f5ef;
-    }
-    [data-testid="stSidebar"] {
-        background: #172b36;
-    }
-    [data-testid="stSidebar"] * {
-        color: #f6f2e8;
-    }
+    [data-testid="stAppViewContainer"] { background: #f6f3ec; }
+    [data-testid="stSidebar"] { background: #182934; }
+    [data-testid="stSidebar"] * { color: #f8f5ed; }
     .block-container {
         max-width: 1180px;
-        padding-top: 2.5rem;
+        padding-top: 2.4rem;
         padding-bottom: 4rem;
     }
     .eyebrow {
-        color: #26756f;
-        font-size: 0.72rem;
-        font-weight: 700;
-        letter-spacing: 0.16em;
+        color: #a44b95;
+        font-size: .72rem;
+        font-weight: 750;
+        letter-spacing: .16em;
+        margin-bottom: .35rem;
         text-transform: uppercase;
-        margin-bottom: 0.35rem;
     }
     .page-title {
-        color: #172b36;
-        font-size: clamp(2rem, 4vw, 3.25rem);
-        font-weight: 750;
-        letter-spacing: -0.04em;
-        line-height: 1.05;
+        color: #182934;
+        font-size: clamp(2rem, 4vw, 3.15rem);
+        font-weight: 760;
+        letter-spacing: -.04em;
+        line-height: 1.06;
         margin: 0;
     }
     .page-subtitle {
         color: #63747d;
         font-size: 1rem;
-        margin-top: 0.65rem;
-        margin-bottom: 2rem;
+        margin: .7rem 0 2rem;
     }
     [data-testid="stMetric"] {
-        background: #ffffff;
-        border: 1px solid #dedbd2;
+        background: #fff;
+        border: 1px solid #ded9d0;
         border-radius: 14px;
-        box-shadow: 0 6px 18px rgba(23, 43, 54, 0.05);
-        padding: 1.1rem 1.2rem;
+        box-shadow: 0 6px 18px rgba(24, 41, 52, .05);
+        padding: 1.05rem 1.15rem;
     }
-    [data-testid="stMetricLabel"] {
-        color: #63747d;
-    }
-    [data-testid="stMetricValue"] {
-        color: #172b36;
-    }
-    .entry-card {
-        background: #ffffff;
-        border: 1px solid #dedbd2;
-        border-left: 4px solid #26756f;
+    .flight-card {
+        background: #fff;
+        border: 1px solid #ded9d0;
+        border-left: 4px solid #a44b95;
         border-radius: 12px;
+        margin: .55rem 0;
         padding: 1rem 1.1rem;
-        margin: 0.55rem 0;
     }
-    .entry-title {
-        color: #172b36;
-        font-size: 1.05rem;
-        font-weight: 700;
-        margin-bottom: 0.3rem;
+    .flight-title {
+        color: #182934;
+        font-size: 1.03rem;
+        font-weight: 720;
+        margin-bottom: .3rem;
     }
-    .entry-meta {
-        color: #63747d;
-        font-size: 0.82rem;
-    }
+    .flight-meta { color: #63747d; font-size: .83rem; }
     .empty-state {
         background: #fff;
-        border: 1px dashed #bac3c4;
+        border: 1px dashed #b7c0c1;
         border-radius: 16px;
         color: #63747d;
         padding: 3rem 1.5rem;
         text-align: center;
     }
     div[data-testid="stButton"] button[kind="primary"] {
-        background: #26756f;
-        border: 1px solid #26756f;
+        background: #a44b95;
+        border-color: #a44b95;
     }
     </style>
     """,
@@ -125,103 +109,109 @@ def page_header(eyebrow: str, title: str, subtitle: str) -> None:
     )
 
 
-def entry_input(prefix: str, entry: LogbookEntry | None = None) -> EntryInput:
-    first, second = st.columns([1, 2])
-    with first:
-        entry_date = st.date_input(
+def duration_text(minutes: int) -> str:
+    hours, remainder = divmod(minutes, 60)
+    return f"{hours:02d}:{remainder:02d}"
+
+
+def flight_input(prefix: str, entry: FlightEntry | None = None) -> FlightInput:
+    left, right = st.columns(2)
+    with left:
+        flight_date = st.date_input(
             "Date",
-            value=entry.entry_date if entry else date.today(),
+            value=entry.flight_date if entry else date.today(),
             key=f"{prefix}_date",
         )
-        status_index = STATUSES.index(entry.status) if entry else 0
-        status = st.selectbox(
-            "Status",
-            STATUSES,
-            index=status_index,
-            key=f"{prefix}_status",
+        aircraft_type = st.text_input(
+            "Aircraft",
+            value=entry.aircraft_type if entry else "",
+            placeholder="Aircraft type or model",
+            key=f"{prefix}_aircraft",
         )
-        category_index = CATEGORIES.index(entry.category) if entry and entry.category in CATEGORIES else 0
-        category = st.selectbox(
-            "Category",
-            CATEGORIES,
-            index=category_index,
-            key=f"{prefix}_category",
+        tail_number = st.text_input(
+            "Tail number",
+            value=entry.tail_number if entry else "",
+            placeholder="Aircraft registration or number",
+            key=f"{prefix}_tail",
         )
-        hours = st.number_input(
-            "Hours",
-            min_value=0.0,
-            max_value=24.0,
-            step=0.5,
-            value=entry.hours if entry else 0.0,
+        pilot = st.text_input(
+            "Pilot",
+            value=entry.pilot if entry else "",
+            key=f"{prefix}_pilot",
+        )
+    with right:
+        copilot = st.text_input(
+            "Co-pilot",
+            value=entry.copilot if entry else "",
+            key=f"{prefix}_copilot",
+        )
+        type_codes = tuple(FLIGHT_TYPES)
+        selected_index = type_codes.index(entry.flight_type) if entry else 0
+        flight_type = st.selectbox(
+            "Type of flying",
+            type_codes,
+            index=selected_index,
+            format_func=lambda code: FLIGHT_TYPES[code],
+            key=f"{prefix}_type",
+        )
+        default_hours, default_minutes = divmod(entry.duration_minutes, 60) if entry else (0, 0)
+        duration_columns = st.columns(2)
+        hours = duration_columns[0].number_input(
+            "Hours flown",
+            min_value=0,
+            max_value=24,
+            value=default_hours,
+            step=1,
             key=f"{prefix}_hours",
         )
-    with second:
-        title = st.text_input(
-            "Title",
-            value=entry.title if entry else "",
-            placeholder="Example: Implemented entry validation",
-            key=f"{prefix}_title",
+        minutes = duration_columns[1].number_input(
+            "Minutes",
+            min_value=0,
+            max_value=59,
+            value=default_minutes,
+            step=5,
+            key=f"{prefix}_minutes",
         )
-        description = st.text_area(
-            "Description",
-            value=entry.description if entry else "",
-            placeholder="Summarize the objective and context.",
-            height=112,
-            key=f"{prefix}_description",
-        )
-        activities = st.text_area(
-            "Activities performed",
-            value=entry.activities if entry else "",
-            placeholder="Record the work completed.",
-            height=112,
-            key=f"{prefix}_activities",
-        )
-    observations = st.text_area(
-        "Observations and outcomes",
-        value=entry.observations if entry else "",
-        placeholder="Capture results, decisions, blockers, or next steps.",
-        key=f"{prefix}_observations",
+    sortie_remarks = st.text_area(
+        "Sortie remarks",
+        value=entry.sortie_remarks if entry else "",
+        placeholder="Mission, route, observations, or other sortie details",
+        height=120,
+        key=f"{prefix}_remarks",
     )
-    tags = st.text_input(
-        "Tags",
-        value=entry.tags if entry else "",
-        placeholder="python, sqlite, testing",
-        key=f"{prefix}_tags",
-    )
-    return EntryInput(
-        entry_date=entry_date,
-        title=title,
-        category=category,
-        description=description,
-        activities=activities,
-        observations=observations,
-        status=status,
-        hours=float(hours),
-        tags=tags,
+    return FlightInput(
+        flight_date=flight_date,
+        aircraft_type=aircraft_type,
+        tail_number=tail_number,
+        pilot=pilot,
+        copilot=copilot,
+        sortie_remarks=sortie_remarks,
+        duration_minutes=int(hours) * 60 + int(minutes),
+        flight_type=flight_type,
     )
 
 
 def dashboard_page() -> None:
     page_header(
-        "Project record",
-        "Logbook overview",
-        "Track progress, working hours, and completed outcomes in one place.",
+        "Aviation record",
+        "Flight logbook",
+        "A clear record of sorties, flight categories, aircraft, crew, and flying hours.",
     )
     metrics = database.metrics()
     columns = st.columns(4)
-    columns[0].metric("Total entries", metrics["total"])
-    columns[1].metric("In progress", metrics["active"])
-    columns[2].metric("Completed", metrics["completed"])
-    columns[3].metric("Hours recorded", f'{metrics["hours"]:.1f}')
+    columns[0].metric("Total sorties", metrics["sorties"])
+    columns[1].metric("Total flying", duration_text(int(metrics["minutes"])))
+    columns[2].metric("This month", duration_text(int(metrics["month_minutes"])))
+    columns[3].metric("Night + NVG", duration_text(int(metrics["night_minutes"])))
 
-    st.subheader("Recent activity")
-    entries = database.list_entries()[:6]
+    st.subheader("Recent sorties")
+    entries = database.list_entries()[:7]
     if not entries:
         st.markdown(
             """
             <div class="empty-state">
-                <strong>No logbook entries yet</strong><br>
-                Use “New entry” in the sidebar to record your first activity.
+                <strong>No flight entries recorded</strong><br>
+                Use “Enter flight” to create the first sortie record.
             </div>
             """,
             unsafe_allow_html=True,
@@ -230,11 +220,13 @@ def dashboard_page() -> None:
     for entry in entries:
         st.markdown(
             f"""
-            <div class="entry-card">
-                <div class="entry-title">{entry.title}</div>
-                <div class="entry-meta">
-                    {entry.entry_date:%d %b %Y} · {entry.category} ·
-                    {entry.status} · {entry.hours:g} hours
+            <div class="flight-card">
+                <div class="flight-title">
+                    {entry.aircraft_type} · {entry.tail_number}
+                </div>
+                <div class="flight-meta">
+                    {entry.flight_date:%d %b %Y} · {entry.pilot} ·
+                    {entry.flight_type_label} · {entry.duration_label}
                 </div>
             </div>
             """,
@@ -244,66 +236,69 @@ def dashboard_page() -> None:
 
 def create_page() -> None:
     page_header(
-        "Create",
-        "New logbook entry",
-        "Record the activity, effort, observations, and current outcome.",
+        "Enter flight details",
+        "Record a sortie",
+        "Fields follow the input structure in Sheet2 of LOGBOOK NEW.xlsx.",
     )
-    with st.form("create_entry", clear_on_submit=True):
-        entry = entry_input("create")
-        submitted = st.form_submit_button("Save entry", type="primary", use_container_width=True)
+    with st.form("create_flight", clear_on_submit=True):
+        entry = flight_input("create")
+        submitted = st.form_submit_button(
+            "Save flight entry",
+            type="primary",
+            use_container_width=True,
+        )
     if submitted:
         try:
             entry_id = database.create_entry(entry)
-            st.success(f"Entry #{entry_id} saved.")
+            st.success(f"Flight entry #{entry_id} saved.")
         except ValueError as error:
             st.error(str(error))
 
 
 def records_page() -> None:
     page_header(
-        "Browse",
-        "Logbook records",
-        "Search, filter, review, edit, or remove recorded activities.",
+        "Flight records",
+        "Review sorties",
+        "Search by aircraft, tail number, pilot, co-pilot, or sortie remarks.",
     )
     with st.container(border=True):
-        search = st.text_input(
-            "Search",
-            placeholder="Search title, description, activities, or tags",
-        )
+        search = st.text_input("Search", placeholder="Aircraft, crew, tail number, or remarks")
         first, second, third = st.columns(3)
-        status = first.selectbox("Status", ("All", *STATUSES))
-        category = second.selectbox("Category", ("All", *CATEGORIES))
+        type_codes = ("All", *FLIGHT_TYPES)
+        flight_type = first.selectbox(
+            "Type of flying",
+            type_codes,
+            format_func=lambda code: "All types" if code == "All" else FLIGHT_TYPES[code],
+        )
+        aircraft = second.text_input("Aircraft filter")
         date_range = third.date_input("Date range", value=())
     start_date = date_range[0] if len(date_range) == 2 else None
     end_date = date_range[1] if len(date_range) == 2 else None
-    entries = database.list_entries(search, status, category, start_date, end_date)
+    entries = database.list_entries(search, flight_type, aircraft, start_date, end_date)
+    st.caption(f"{len(entries)} flight record{'s' if len(entries) != 1 else ''}")
 
-    st.caption(f"{len(entries)} record{'s' if len(entries) != 1 else ''} found")
     if not entries:
         st.markdown(
-            '<div class="empty-state">No records match the selected filters.</div>',
+            '<div class="empty-state">No flight records match these filters.</div>',
             unsafe_allow_html=True,
         )
         return
-
     for entry in entries:
-        label = f"{entry.entry_date:%d %b %Y}  |  {entry.title}  |  {entry.status}"
+        label = (
+            f"{entry.flight_date:%d %b %Y}  |  {entry.aircraft_type} "
+            f"{entry.tail_number}  |  {entry.duration_label}"
+        )
         with st.expander(label):
-            st.write(entry.description)
             left, right = st.columns(2)
-            with left:
-                st.markdown("**Activities performed**")
-                st.write(entry.activities or "—")
-                st.markdown("**Tags**")
-                st.write(entry.tags or "—")
-            with right:
-                st.markdown("**Observations and outcomes**")
-                st.write(entry.observations or "—")
-                st.markdown("**Details**")
-                st.write(f"{entry.category} · {entry.hours:g} hours")
-            if st.button("Edit entry", key=f"edit_{entry.id}"):
+            left.markdown(f"**Pilot:** {entry.pilot}")
+            left.markdown(f"**Co-pilot:** {entry.copilot or '—'}")
+            right.markdown(f"**Type:** {entry.flight_type_label}")
+            right.markdown(f"**Hours flown:** {entry.duration_label}")
+            st.markdown("**Sortie remarks**")
+            st.write(entry.sortie_remarks or "—")
+            if st.button("Edit flight", key=f"edit_{entry.id}"):
                 st.session_state.edit_entry_id = entry.id
-                st.session_state.page = "Edit entry"
+                st.session_state.page = "Edit flight"
                 st.rerun()
 
 
@@ -311,94 +306,101 @@ def edit_page() -> None:
     entry_id = st.session_state.get("edit_entry_id")
     entry = database.get_entry(entry_id) if entry_id else None
     if not entry:
-        page_header("Manage", "Entry not selected", "Choose a record before editing.")
-        if st.button("Go to records", type="primary"):
-            st.session_state.page = "Records"
+        page_header("Manage", "Flight not selected", "Choose a record before editing.")
+        if st.button("Go to flight records", type="primary"):
+            st.session_state.page = "Flight records"
             st.rerun()
         return
-
     page_header(
-        "Update",
-        f"Edit entry #{entry.id}",
-        "Update the record or permanently remove it from the logbook.",
+        "Update flight",
+        f"Edit flight #{entry.id}",
+        "Change the sortie details or remove the record.",
     )
-    with st.form(f"edit_entry_{entry.id}"):
-        updated = entry_input(f"edit_{entry.id}", entry)
-        submitted = st.form_submit_button("Save changes", type="primary", use_container_width=True)
+    with st.form(f"edit_flight_{entry.id}"):
+        updated = flight_input(f"edit_{entry.id}", entry)
+        submitted = st.form_submit_button(
+            "Save changes",
+            type="primary",
+            use_container_width=True,
+        )
     if submitted:
         try:
             database.update_entry(entry.id, updated)
-            st.success("Changes saved.")
+            st.success("Flight entry updated.")
         except ValueError as error:
             st.error(str(error))
 
     st.divider()
-    st.subheader("Delete entry")
+    st.subheader("Delete flight")
     confirmed = st.checkbox("I understand this action cannot be undone.")
     if st.button("Delete permanently", disabled=not confirmed):
         database.delete_entry(entry.id)
         st.session_state.pop("edit_entry_id", None)
-        st.session_state.page = "Records"
+        st.session_state.page = "Flight records"
         st.rerun()
 
 
 def data_page() -> None:
     page_header(
-        "Data tools",
-        "Import and export",
-        "Move logbook records between SQLite and an Excel workbook.",
+        "Workbook tools",
+        "LOGBOOK NEW.xlsx",
+        "Export the exact Sheet1 report layout or import existing flight rows.",
     )
-    export_tab, import_tab = st.tabs(("Export", "Import"))
+    export_tab, import_tab = st.tabs(("Export workbook", "Import workbook"))
     with export_tab:
         entries = database.list_entries()
-        st.write(f"Prepare all **{len(entries)} records** as a formatted Excel workbook.")
+        st.write(
+            f"Generate **{len(entries)} flight records** with the grouped "
+            "Day, Night, NVG, IF, Instrument Flying, and WSO columns."
+        )
         st.download_button(
-            "Download Excel workbook",
+            "Download LOGBOOK NEW.xlsx",
             data=entries_to_excel(entries),
-            file_name=f"logbook-export-{date.today().isoformat()}.xlsx",
+            file_name="LOGBOOK NEW.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             type="primary",
             use_container_width=True,
         )
     with import_tab:
-        st.write("Required columns: **Date**, **Title**, and **Description**.")
-        upload = st.file_uploader("Choose an Excel workbook", type=("xlsx", "xlsm"))
+        st.write("Upload a workbook using the grouped Sheet1 format.")
+        upload = st.file_uploader("Choose workbook", type=("xlsx", "xlsm"))
         if upload:
             try:
                 entries, errors = parse_excel(BytesIO(upload.getvalue()))
-                st.success(f"{len(entries)} valid rows are ready to import.")
+                st.success(f"{len(entries)} categorized flight rows are ready.")
                 if errors:
                     with st.expander(f"{len(errors)} rows will be skipped"):
                         for error in errors:
                             st.write(error)
                 preview = pd.DataFrame(
                     {
-                        "Date": [entry.entry_date for entry in entries],
-                        "Title": [entry.title for entry in entries],
-                        "Category": [entry.category for entry in entries],
-                        "Status": [entry.status for entry in entries],
-                        "Hours": [entry.hours for entry in entries],
+                        "Date": [entry.flight_date for entry in entries],
+                        "Aircraft": [entry.aircraft_type for entry in entries],
+                        "Tail No.": [entry.tail_number for entry in entries],
+                        "Pilot": [entry.pilot for entry in entries],
+                        "Type": [FLIGHT_TYPES[entry.flight_type] for entry in entries],
+                        "Hrs Flown": [duration_text(entry.duration_minutes) for entry in entries],
                     }
                 )
                 st.dataframe(preview, use_container_width=True, hide_index=True)
                 if st.button(
-                    f"Import {len(entries)} rows",
+                    f"Import {len(entries)} flight rows",
                     type="primary",
                     disabled=not entries,
                     use_container_width=True,
                 ):
                     for entry in entries:
                         database.create_entry(entry)
-                    st.success(f"Imported {len(entries)} entries.")
-            except (ValueError, KeyError) as error:
+                    st.success(f"Imported {len(entries)} flight entries.")
+            except (KeyError, TypeError, ValueError) as error:
                 st.error(str(error))
 
 
-st.sidebar.markdown("## Project Logbook")
+st.sidebar.markdown("## Flight Logbook")
 st.sidebar.caption("Streamlit · Python · SQLite")
 st.sidebar.divider()
-pages = ("Dashboard", "New entry", "Records", "Data tools")
-if st.session_state.get("page") not in (*pages, "Edit entry"):
+pages = ("Dashboard", "Enter flight", "Flight records", "Workbook tools")
+if st.session_state.get("page") not in (*pages, "Edit flight"):
     st.session_state.page = "Dashboard"
 selected = st.sidebar.radio(
     "Navigation",
@@ -413,11 +415,11 @@ st.session_state.last_sidebar_page = selected
 page = st.session_state.page
 if page == "Dashboard":
     dashboard_page()
-elif page == "New entry":
+elif page == "Enter flight":
     create_page()
-elif page == "Records":
+elif page == "Flight records":
     records_page()
-elif page == "Edit entry":
+elif page == "Edit flight":
     edit_page()
 else:
     data_page()

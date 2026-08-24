@@ -4,32 +4,39 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
-from .models import EntryInput, LogbookEntry
+from .models import FlightEntry, FlightInput
 
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS logbook_entries (
+CREATE TABLE IF NOT EXISTS flight_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    entry_date TEXT NOT NULL,
-    title TEXT NOT NULL,
-    category TEXT NOT NULL DEFAULT 'Other',
-    description TEXT NOT NULL,
-    activities TEXT NOT NULL DEFAULT '',
-    observations TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'Planned'
-        CHECK (status IN ('Planned', 'In Progress', 'Completed', 'Blocked')),
-    hours REAL NOT NULL DEFAULT 0 CHECK (hours >= 0 AND hours <= 24),
-    tags TEXT NOT NULL DEFAULT '',
+    flight_date TEXT NOT NULL,
+    aircraft_type TEXT NOT NULL,
+    tail_number TEXT NOT NULL,
+    pilot TEXT NOT NULL,
+    copilot TEXT NOT NULL DEFAULT '',
+    sortie_remarks TEXT NOT NULL DEFAULT '',
+    duration_minutes INTEGER NOT NULL
+        CHECK (duration_minutes > 0 AND duration_minutes <= 1440),
+    flight_type TEXT NOT NULL
+        CHECK (flight_type IN (
+            'day_dual', 'day_pilot', 'day_copilot',
+            'night_dual', 'night_pilot', 'night_copilot',
+            'nvg', 'if_actual', 'if_simulated',
+            'instrument_day', 'instrument_night', 'wso'
+        )),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_logbook_entry_date
-    ON logbook_entries(entry_date DESC);
-CREATE INDEX IF NOT EXISTS idx_logbook_status
-    ON logbook_entries(status);
-CREATE INDEX IF NOT EXISTS idx_logbook_category
-    ON logbook_entries(category);
+CREATE INDEX IF NOT EXISTS idx_flight_date
+    ON flight_entries(flight_date DESC);
+CREATE INDEX IF NOT EXISTS idx_flight_aircraft
+    ON flight_entries(aircraft_type, tail_number);
+CREATE INDEX IF NOT EXISTS idx_flight_pilot
+    ON flight_entries(pilot);
+CREATE INDEX IF NOT EXISTS idx_flight_type
+    ON flight_entries(flight_type);
 """
 
 
@@ -56,29 +63,30 @@ class Database:
         with self.connect() as connection:
             connection.executescript(SCHEMA)
 
-    def create_entry(self, entry: EntryInput) -> int:
+    def create_entry(self, entry: FlightInput) -> int:
         entry.validate()
         with self.connect() as connection:
             cursor = connection.execute(
                 """
-                INSERT INTO logbook_entries (
-                    entry_date, title, category, description, activities,
-                    observations, status, hours, tags
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO flight_entries (
+                    flight_date, aircraft_type, tail_number, pilot, copilot,
+                    sortie_remarks, duration_minutes, flight_type
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 self._input_values(entry),
             )
             return int(cursor.lastrowid)
 
-    def update_entry(self, entry_id: int, entry: EntryInput) -> None:
+    def update_entry(self, entry_id: int, entry: FlightInput) -> None:
         entry.validate()
         with self.connect() as connection:
             cursor = connection.execute(
                 """
-                UPDATE logbook_entries
-                SET entry_date = ?, title = ?, category = ?, description = ?,
-                    activities = ?, observations = ?, status = ?, hours = ?,
-                    tags = ?, updated_at = CURRENT_TIMESTAMP
+                UPDATE flight_entries
+                SET flight_date = ?, aircraft_type = ?, tail_number = ?,
+                    pilot = ?, copilot = ?, sortie_remarks = ?,
+                    duration_minutes = ?, flight_type = ?,
+                    updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
                 """,
                 (*self._input_values(entry), entry_id),
@@ -89,16 +97,16 @@ class Database:
     def delete_entry(self, entry_id: int) -> None:
         with self.connect() as connection:
             cursor = connection.execute(
-                "DELETE FROM logbook_entries WHERE id = ?",
+                "DELETE FROM flight_entries WHERE id = ?",
                 (entry_id,),
             )
             if cursor.rowcount == 0:
                 raise ValueError("Entry not found.")
 
-    def get_entry(self, entry_id: int) -> LogbookEntry | None:
+    def get_entry(self, entry_id: int) -> FlightEntry | None:
         with self.connect() as connection:
             row = connection.execute(
-                "SELECT * FROM logbook_entries WHERE id = ?",
+                "SELECT * FROM flight_entries WHERE id = ?",
                 (entry_id,),
             ).fetchone()
         return self._to_entry(row) if row else None
@@ -106,35 +114,38 @@ class Database:
     def list_entries(
         self,
         search: str = "",
-        status: str = "All",
-        category: str = "All",
+        flight_type: str = "All",
+        aircraft_type: str = "",
         start_date: date | None = None,
         end_date: date | None = None,
-    ) -> list[LogbookEntry]:
+    ) -> list[FlightEntry]:
         conditions: list[str] = []
         parameters: list[str] = []
         if search.strip():
             conditions.append(
-                "(title LIKE ? OR description LIKE ? OR activities LIKE ? OR tags LIKE ?)"
+                """
+                (aircraft_type LIKE ? OR tail_number LIKE ? OR pilot LIKE ?
+                    OR copilot LIKE ? OR sortie_remarks LIKE ?)
+                """
             )
             term = f"%{search.strip()}%"
-            parameters.extend([term] * 4)
-        if status != "All":
-            conditions.append("status = ?")
-            parameters.append(status)
-        if category != "All":
-            conditions.append("category = ?")
-            parameters.append(category)
+            parameters.extend([term] * 5)
+        if flight_type != "All":
+            conditions.append("flight_type = ?")
+            parameters.append(flight_type)
+        if aircraft_type.strip():
+            conditions.append("aircraft_type LIKE ?")
+            parameters.append(f"%{aircraft_type.strip()}%")
         if start_date:
-            conditions.append("entry_date >= ?")
+            conditions.append("flight_date >= ?")
             parameters.append(start_date.isoformat())
         if end_date:
-            conditions.append("entry_date <= ?")
+            conditions.append("flight_date <= ?")
             parameters.append(end_date.isoformat())
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         with self.connect() as connection:
             rows = connection.execute(
-                f"SELECT * FROM logbook_entries {where} ORDER BY entry_date DESC, id DESC",
+                f"SELECT * FROM flight_entries {where} ORDER BY flight_date DESC, id DESC",
                 parameters,
             ).fetchall()
         return [self._to_entry(row) for row in rows]
@@ -144,49 +155,50 @@ class Database:
             row = connection.execute(
                 """
                 SELECT
-                    COUNT(*) AS total,
-                    COALESCE(SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END), 0)
-                        AS completed,
-                    COALESCE(SUM(CASE WHEN status = 'In Progress' THEN 1 ELSE 0 END), 0)
-                        AS active,
-                    COALESCE(SUM(hours), 0) AS hours
-                FROM logbook_entries
+                    COUNT(*) AS sorties,
+                    COALESCE(SUM(duration_minutes), 0) AS minutes,
+                    COALESCE(SUM(CASE
+                        WHEN strftime('%Y-%m', flight_date) = strftime('%Y-%m', 'now')
+                        THEN duration_minutes ELSE 0 END), 0) AS month_minutes,
+                    COALESCE(SUM(CASE
+                        WHEN flight_type IN (
+                            'night_dual', 'night_pilot', 'night_copilot', 'nvg'
+                        ) THEN duration_minutes ELSE 0 END), 0) AS night_minutes
+                FROM flight_entries
                 """
             ).fetchone()
         return {
-            "total": int(row["total"]),
-            "completed": int(row["completed"]),
-            "active": int(row["active"]),
-            "hours": float(row["hours"]),
+            "sorties": int(row["sorties"]),
+            "minutes": int(row["minutes"]),
+            "month_minutes": int(row["month_minutes"]),
+            "night_minutes": int(row["night_minutes"]),
         }
 
     @staticmethod
-    def _input_values(entry: EntryInput) -> tuple[str | float, ...]:
+    def _input_values(entry: FlightInput) -> tuple[str | int, ...]:
         return (
-            entry.entry_date.isoformat(),
-            entry.title.strip(),
-            entry.category.strip() or "Other",
-            entry.description.strip(),
-            entry.activities.strip(),
-            entry.observations.strip(),
-            entry.status,
-            entry.hours,
-            entry.tags.strip(),
+            entry.flight_date.isoformat(),
+            entry.aircraft_type.strip(),
+            entry.tail_number.strip(),
+            entry.pilot.strip(),
+            entry.copilot.strip(),
+            entry.sortie_remarks.strip(),
+            entry.duration_minutes,
+            entry.flight_type,
         )
 
     @staticmethod
-    def _to_entry(row: sqlite3.Row) -> LogbookEntry:
-        return LogbookEntry(
+    def _to_entry(row: sqlite3.Row) -> FlightEntry:
+        return FlightEntry(
             id=int(row["id"]),
-            entry_date=date.fromisoformat(row["entry_date"]),
-            title=str(row["title"]),
-            category=str(row["category"]),
-            description=str(row["description"]),
-            activities=str(row["activities"]),
-            observations=str(row["observations"]),
-            status=str(row["status"]),
-            hours=float(row["hours"]),
-            tags=str(row["tags"]),
+            flight_date=date.fromisoformat(row["flight_date"]),
+            aircraft_type=str(row["aircraft_type"]),
+            tail_number=str(row["tail_number"]),
+            pilot=str(row["pilot"]),
+            copilot=str(row["copilot"]),
+            sortie_remarks=str(row["sortie_remarks"]),
+            duration_minutes=int(row["duration_minutes"]),
+            flight_type=str(row["flight_type"]),
             created_at=str(row["created_at"]),
             updated_at=str(row["updated_at"]),
         )
