@@ -1,0 +1,12 @@
+[server]
+address = "0.0.0.0"
+port = 43218
+headless = true
+
+[theme]
+base = "light"
+primaryColor = "#26756f"
+backgroundColor = "#f7f5ef"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#172b36"
+font = "sans serif"
