@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Sora", sans-serif;
+  --font-body: "IBM Plex Sans", sans-serif;
+  --color-ink: #1a2332;
+  --color-muted: #5a6a7a;
+  --color-paper: #f7f5f0;
+  --color-grid: #e4e0d8;
+  --color-teal: #0d7377;
+  --color-teal-soft: #e6f4f4;
+  --color-blue: #2c5aa0;
+  --color-blue-soft: #e8f0fa;
+  --color-amber: #8a6d1f;
+  --color-amber-soft: #f7f0d8;
+  --color-line: #2d3748;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  background:
+    linear-gradient(180deg, #fbfaf7 0%, var(--color-paper) 45%, #f0ebe3 100%),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 23px,
+      var(--color-grid) 23px,
+      var(--color-grid) 24px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 23px,
+      var(--color-grid) 23px,
+      var(--color-grid) 24px
+    );
+  background-blend-mode: normal, multiply, multiply;
+}
+
+@keyframes draw-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-flow {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.animate-draw-in {
+  animation: draw-in 0.7s ease-out both;
+}
+
+.animate-flow-dot {
+  animation: pulse-flow 1.8s ease-in-out infinite;
+}
+
+.animate-dash {
+  stroke-dasharray: 8 8;
+  animation: dash-flow 1.2s linear infinite;
+}
