@@ -94,6 +94,11 @@ def parse_excel(file: BytesIO) -> tuple[list[FlightInput], list[str]]:
         values = [sheet.cell(row_number, column).value for column in range(1, 21)]
         if not any(value not in (None, "") for value in values):
             continue
+        if (
+            not any(value not in (None, "") for value in values[:8])
+            and not any(_duration_to_minutes(value) for value in values[8:])
+        ):
+            continue
         try:
             base = _parse_base_fields(values)
             found_duration = False

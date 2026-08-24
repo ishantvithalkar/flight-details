@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from io import BytesIO
 
 from openpyxl import load_workbook
@@ -33,7 +33,7 @@ def test_exports_grouped_workbook_layout() -> None:
     assert report["L2"].value == "NIGHT"
     assert report["N3"].value == "CO-PILOT"
     assert report["D4"].value == "Chetak"
-    assert report["N4"].value == 90 / 1440
+    assert report["N4"].value == timedelta(minutes=90)
     assert report["N4"].number_format == "[h]:mm"
     assert workbook["Sheet2"]["A10"].value == "HRS FLOWN"
 
@@ -62,3 +62,19 @@ def test_imports_multiple_categories_from_one_report_row() -> None:
 
     assert errors == []
     assert {entry.flight_type for entry in entries} == {"night_copilot", "nvg"}
+
+
+def test_import_ignores_blank_zero_duration_template_row() -> None:
+    workbook_bytes = entries_to_excel([])
+    workbook = load_workbook(BytesIO(workbook_bytes))
+    report = workbook["Sheet1"]
+    for column in range(9, 21):
+        report.cell(4, column, 0)
+        report.cell(4, column).number_format = "[h]:mm"
+    buffer = BytesIO()
+    workbook.save(buffer)
+
+    entries, errors = parse_excel(BytesIO(buffer.getvalue()))
+
+    assert entries == []
+    assert errors == []
