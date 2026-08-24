@@ -60,3 +60,15 @@ def test_validation_rejects_invalid_entry(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="Title is required"):
         database.create_entry(invalid)
+
+
+def test_empty_database_metrics_start_at_zero(tmp_path) -> None:
+    database = Database(tmp_path / "test.db")
+    database.initialize()
+
+    assert database.metrics() == {
+        "total": 0,
+        "completed": 0,
+        "active": 0,
+        "hours": 0,
+    }

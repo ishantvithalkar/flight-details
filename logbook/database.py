@@ -145,8 +145,10 @@ class Database:
                 """
                 SELECT
                     COUNT(*) AS total,
-                    SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) AS completed,
-                    SUM(CASE WHEN status = 'In Progress' THEN 1 ELSE 0 END) AS active,
+                    COALESCE(SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END), 0)
+                        AS completed,
+                    COALESCE(SUM(CASE WHEN status = 'In Progress' THEN 1 ELSE 0 END), 0)
+                        AS active,
                     COALESCE(SUM(hours), 0) AS hours
                 FROM logbook_entries
                 """
