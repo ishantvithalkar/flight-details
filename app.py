@@ -19,68 +19,79 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    [data-testid="stAppViewContainer"] { background: #f6f3ec; }
-    [data-testid="stSidebar"] { background: #182934; }
-    [data-testid="stSidebar"] * { color: #f8f5ed; }
+    [data-testid="stAppViewContainer"] { background: #ffffff; }
+    [data-testid="stSidebar"] {
+        background: #f7f7f5;
+        border-right: 1px solid #e8e8e4;
+    }
+    [data-testid="stSidebar"] * { color: #252525; }
     .block-container {
-        max-width: 1180px;
-        padding-top: 2.4rem;
-        padding-bottom: 4rem;
+        max-width: 1080px;
+        padding-top: 2.75rem;
+        padding-bottom: 3rem;
     }
     .eyebrow {
-        color: #a44b95;
-        font-size: .72rem;
-        font-weight: 750;
-        letter-spacing: .16em;
-        margin-bottom: .35rem;
+        color: #767676;
+        font-size: .7rem;
+        font-weight: 600;
+        letter-spacing: .12em;
+        margin-bottom: .45rem;
         text-transform: uppercase;
     }
     .page-title {
-        color: #182934;
-        font-size: clamp(2rem, 4vw, 3.15rem);
-        font-weight: 760;
-        letter-spacing: -.04em;
-        line-height: 1.06;
+        color: #202020;
+        font-size: clamp(1.9rem, 4vw, 2.6rem);
+        font-weight: 650;
+        letter-spacing: -.03em;
+        line-height: 1.1;
         margin: 0;
     }
     .page-subtitle {
-        color: #63747d;
-        font-size: 1rem;
-        margin: .7rem 0 2rem;
+        color: #6d6d6d;
+        font-size: .95rem;
+        margin: .6rem 0 2.25rem;
     }
     [data-testid="stMetric"] {
-        background: #fff;
-        border: 1px solid #ded9d0;
-        border-radius: 14px;
-        box-shadow: 0 6px 18px rgba(24, 41, 52, .05);
-        padding: 1.05rem 1.15rem;
+        background: #fafafa;
+        border: 1px solid #ebebeb;
+        border-radius: 8px;
+        padding: .9rem 1rem;
     }
     .flight-card {
-        background: #fff;
-        border: 1px solid #ded9d0;
-        border-left: 4px solid #a44b95;
-        border-radius: 12px;
-        margin: .55rem 0;
-        padding: 1rem 1.1rem;
+        border-bottom: 1px solid #ececec;
+        margin: 0;
+        padding: 1rem .1rem;
     }
     .flight-title {
-        color: #182934;
-        font-size: 1.03rem;
-        font-weight: 720;
-        margin-bottom: .3rem;
+        color: #252525;
+        font-size: 1rem;
+        font-weight: 600;
+        margin-bottom: .25rem;
     }
-    .flight-meta { color: #63747d; font-size: .83rem; }
+    .flight-meta { color: #777; font-size: .82rem; }
     .empty-state {
-        background: #fff;
-        border: 1px dashed #b7c0c1;
-        border-radius: 16px;
-        color: #63747d;
-        padding: 3rem 1.5rem;
+        border: 1px dashed #d7d7d7;
+        border-radius: 8px;
+        color: #777;
+        padding: 2.5rem 1.5rem;
         text-align: center;
     }
     div[data-testid="stButton"] button[kind="primary"] {
-        background: #a44b95;
-        border-color: #a44b95;
+        background: #252525;
+        border-color: #252525;
+        border-radius: 6px;
+    }
+    div[data-testid="stForm"],
+    div[data-testid="stExpander"],
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        border-color: #e7e7e7;
+        border-radius: 8px;
+        box-shadow: none;
+    }
+    [data-baseweb="input"] > div,
+    [data-baseweb="select"] > div,
+    [data-baseweb="textarea"] > div {
+        border-radius: 6px;
     }
     </style>
     """,
