@@ -109,6 +109,11 @@ def get_database() -> Database:
 database = get_database()
 
 
+def on_nav_change() -> None:
+    """Keep the active page in sync with the sidebar radio."""
+    st.session_state.page = st.session_state.nav
+
+
 def page_header(eyebrow: str, title: str, subtitle: str) -> None:
     st.markdown(
         f"""
@@ -310,6 +315,7 @@ def records_page() -> None:
             if st.button("Edit flight", key=f"edit_{entry.id}"):
                 st.session_state.edit_entry_id = entry.id
                 st.session_state.page = "Edit flight"
+                st.session_state.nav = "Flight records"
                 st.rerun()
 
 
@@ -320,6 +326,7 @@ def edit_page() -> None:
         page_header("Manage", "Flight not selected", "Choose a record before editing.")
         if st.button("Go to flight records", type="primary"):
             st.session_state.page = "Flight records"
+            st.session_state.nav = "Flight records"
             st.rerun()
         return
     page_header(
@@ -348,6 +355,7 @@ def edit_page() -> None:
         database.delete_entry(entry.id)
         st.session_state.pop("edit_entry_id", None)
         st.session_state.page = "Flight records"
+        st.session_state.nav = "Flight records"
         st.rerun()
 
 
@@ -413,15 +421,18 @@ st.sidebar.divider()
 pages = ("Dashboard", "Enter flight", "Flight records", "Workbook tools")
 if st.session_state.get("page") not in (*pages, "Edit flight"):
     st.session_state.page = "Dashboard"
-selected = st.sidebar.radio(
+if "nav" not in st.session_state:
+    st.session_state.nav = (
+        st.session_state.page if st.session_state.page in pages else "Flight records"
+    )
+
+st.sidebar.radio(
     "Navigation",
     pages,
-    index=pages.index(st.session_state.page) if st.session_state.page in pages else 2,
+    key="nav",
+    on_change=on_nav_change,
     label_visibility="collapsed",
 )
-if selected != st.session_state.get("last_sidebar_page"):
-    st.session_state.page = selected
-st.session_state.last_sidebar_page = selected
 
 page = st.session_state.page
 if page == "Dashboard":
